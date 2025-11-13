@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Login</title>
+    <style>
+    body {
+        font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial;
+        background: #f5f7fb;
+        color: #111;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        height: 100vh;
+        margin: 0;
+    }
+    .card {
+        background: white;
+        padding: 28px;
+        border-radius: 12px;
+        box-shadow: 0 8px 30px rgba(18, 38, 63, 0.08);
+        width: 320px;
+    }
+    h1 {
+        font-size: 20px;
+        margin: 0 0 16px;
+    }
+    label {
+        display: block;
+        font-size: 13px;
+        margin-bottom: 6px;
+    }
+    input[type="text"],
+    input[type="password"] {
+        width: 100%;
+        padding: 10px 12px;
+        border: 1px solid #d7dde7;
+        border-radius: 8px;
+        font-size: 14px;
+        box-sizing: border-box;
+    }
+    .row {
+        margin-bottom: 12px;
+    }
+    button {
+        width: 100%;
+        padding: 10px;
+        border-radius: 8px;
+        border: 0;
+        font-weight: 600;
+        background: #1f6feb;
+        color: white;
+        font-size: 15px;
+        cursor: pointer;
+    }
+    button[disabled] {
+        opacity: 0.6;
+        cursor: not-allowed;
+    }
+    .error {
+        color: #b00020;
+        font-size: 13px;
+        margin-top: 8px;
+    }
+    .hint {
+        font-size: 12px;
+        color: #5b6b7a;
+        margin-top: 8px;
+    }
+    .actions {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+    }
+    </style>
+</head>
+<body>
+    <main class="card" role="main" aria-labelledby="loginTitle">
+    <h1 id="loginTitle">Se connecter</h1>
+
+    <form id="loginForm">
+        <div class="row">
+        <label for="username">Nom d'utilisateur ou e-mail</label>
+        <input
+            id="username"
+            name="username"
+            type="text"
+            autocomplete="username"
+            required
+        />
+        </div>
+
+        <div class="row">
+        <label for="password">Mot de passe</label>
+        <input
+            id="password"
+            name="password"
+            type="password"
+            autocomplete="current-password"
+            required
+        />
+        </div>
+
+        <div class="row actions">
+        <button id="submitBtn" type="submit">Connexion</button>
+        </div>
+
+        <p class="hint">
+        Exemple: envoyez à <code>/api/login</code> en POST (JSON).
+        </p>
+        <div
+        id="message"
+        class="error"
+        role="status"
+        aria-live="polite"
+        style="display: none"
+        ></div>
+    </form>
+    </main>
+
+    <script>
+    (function () {
+        const form = document.getElementById("loginForm");
+        const btn = document.getElementById("submitBtn");
+        const messageEl = document.getElementById("message");
+
+        // URL de soumission — changez-la selon votre API
+        const LOGIN_URL = "http://localhost:3000/submit";
+
+        function showMessage(text, isError = true) {
+        messageEl.style.display = text ? "block" : "none";
+        messageEl.textContent = text || "";
+        messageEl.style.color = isError ? "#b00020" : "#0a7a22";
+        }
+
+        async function submitCredentials(payload) {
+        // Exemple: envoie JSON et s'attend à une réponse JSON { success: true, token: "...", redirect: "/dashboard" }
+        const resp = await fetch(LOGIN_URL, {
+            method: "POST",
+            headers: {
+            "Content-Type": "application/json",
+            // "Accept":"application/json"
+            // 'X-CSRF-Token': '... si nécessaire ...'
+            },
+            body: JSON.stringify(payload),
+            credentials: "same-origin", // changez si vous utilisez des cookies cross-site
+        });
+
+        const contentType = resp.headers.get("Content-Type") || "";
+        let data = null;
+        if (contentType.includes("application/json")) {
+            data = await resp.json();
+        } else {
+            // fallback: plain text
+            data = { success: resp.ok, message: await resp.text() };
+        }
+
+        if (!resp.ok) {
+            // Erreur HTTP (401, 400, 500...)
+            const msg =
+            data && data.message ? data.message : "Erreur: " + resp.status;
+            throw new Error(msg);
+        }
+        return data;
+        }
+
+        form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        showMessage("", true);
+
+        const username = form.username.value.trim();
+        const password = form.password.value;
+
+        if (!username || !password) {
+            showMessage("Veuillez renseigner tous les champs.");
+            return;
+        }
+
+        // Désactiver le bouton pour empêcher envois multiples
+        btn.disabled = true;
+        const originalText = btn.textContent;
+        btn.textContent = "Connexion…";
+
+        try {
+            const payload = { username, password };
+            const result = await submitCredentials(payload);
+
+            // Exemple de traitement selon réponse
+            if (result && (result.success === true || result.token)) {
+            showMessage("Connexion réussie. Redirection…", false);
+
+            // Si token et vous voulez le stocker
+            if (result.token) {
+                // ATTENTION : stocker dans localStorage expose au XSS ; préférez cookie httpOnly côté serveur si possible.
+                localStorage.setItem("auth_token", result.token);
+            }
+
+            // Redirection : priorité à result.redirect, sinon /dashboard
+            const redirectTo = result.redirect || "http://localhost:3000/home";
+            window.location.href = redirectTo;
+            } else {
+            // Cas où l'API renvoie success: false
+            const errMsg =
+                result && result.message
+                ? result.message
+                : "Identifiants invalides";
+            showMessage(errMsg);
+            }
+        } catch (err) {
+            showMessage(err.message || "Erreur lors de la connexion.");
+        } finally {
+            btn.disabled = false;
+            btn.textContent = originalText;
+        }
+        });
+    })();
+    </script>
+</body>
+</html>
